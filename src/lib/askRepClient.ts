@@ -214,11 +214,36 @@ export async function getDailyInsight(
   return { text: buildLocalInsight(context), isLiveAi: false };
 }
 
+export async function checkAskRepStatus(): Promise<{
+  reachable: boolean;
+  configured: boolean;
+  model?: string;
+}> {
+  try {
+    const res = await fetch('/api/ask-rep', { method: 'GET' });
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      return { reachable: false, configured: false };
+    }
+    if (!res.ok) {
+      return { reachable: true, configured: false };
+    }
+    const data = (await res.json()) as { configured?: boolean; model?: string };
+    return {
+      reachable: true,
+      configured: Boolean(data.configured),
+      model: typeof data.model === 'string' ? data.model : undefined,
+    };
+  } catch {
+    return { reachable: false, configured: false };
+  }
+}
+
 export async function sendAskRepChat(
   message: string,
   history: AskRepChatMessage[],
   context: TrainingContextPayload
-): Promise<{ text: string; isLiveAi: boolean }> {
+): Promise<{ text: string; isLiveAi: boolean; errorReason?: string }> {
   try {
     const res = await fetch('/api/ask-rep', {
       method: 'POST',
@@ -231,16 +256,52 @@ export async function sendAskRepChat(
       }),
     });
 
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      return {
+        text: buildLocalChatReply(message, context),
+        isLiveAi: false,
+        errorReason: 'Server endpoint unavailable',
+      };
+    }
+
     if (res.ok) {
       const data = (await res.json()) as { text?: string };
       const text = typeof data.text === 'string' ? data.text.trim() : '';
       if (text) {
         return { text, isLiveAi: true };
       }
+      return {
+        text: buildLocalChatReply(message, context),
+        isLiveAi: false,
+        errorReason: 'Gemini returned an empty reply',
+      };
     }
-  } catch {
-    // Graceful local fallback when /api/ask-rep is unreachable
-  }
 
-  return { text: buildLocalChatReply(message, context), isLiveAi: false };
+    const errJson = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      status?: number;
+      model?: string;
+    };
+    const statusCode = errJson.status ?? res.status;
+    if (statusCode === 503) {
+      return {
+        text: buildLocalChatReply(message, context),
+        isLiveAi: false,
+        errorReason: 'GEMINI_API_KEY not configured',
+      };
+    }
+    const shortMsg = errJson.error ? errJson.error.slice(0, 90) : `HTTP ${statusCode}`;
+    return {
+      text: buildLocalChatReply(message, context),
+      isLiveAi: false,
+      errorReason: `Gemini HTTP ${statusCode}: ${shortMsg}`,
+    };
+  } catch {
+    return {
+      text: buildLocalChatReply(message, context),
+      isLiveAi: false,
+      errorReason: 'Network error reaching /api/ask-rep',
+    };
+  }
 }

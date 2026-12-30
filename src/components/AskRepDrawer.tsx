@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, RotateCcw, X } from 'lucide-react';
 import type { TrainingContextPayload } from '../lib/buildTrainingContext';
-import { sendAskRepChat } from '../lib/askRepClient';
+import { checkAskRepStatus, sendAskRepChat } from '../lib/askRepClient';
 import type { AskRepChatMessage } from '../types/rep';
 
 interface AskRepDrawerProps {
@@ -19,6 +19,8 @@ const STARTER_PROMPTS = [
   'Summarize my week',
 ] as const;
 
+type AiStatus = 'checking' | 'live' | 'unconfigured' | 'offline' | 'error';
+
 export function AskRepDrawer({
   isOpen,
   contextLabel,
@@ -30,12 +32,42 @@ export function AskRepDrawer({
   const [messages, setMessages] = useState<AskRepChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [usingLiveAi, setUsingLiveAi] = useState(isLiveAiInsight);
+  const [aiStatus, setAiStatus] = useState<AiStatus>(
+    isLiveAiInsight ? 'live' : 'checking'
+  );
+  const [statusDetail, setStatusDetail] = useState<string | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setUsingLiveAi(isLiveAiInsight);
+    if (isLiveAiInsight) {
+      setAiStatus('live');
+      setStatusDetail(null);
+    }
   }, [isLiveAiInsight]);
+
+  useEffect(() => {
+    if (!isOpen || aiStatus === 'live') return;
+    let cancelled = false;
+    setAiStatus('checking');
+    void checkAskRepStatus().then((status) => {
+      if (cancelled) return;
+      if (status.reachable && status.configured) {
+        setAiStatus('live');
+        setStatusDetail(null);
+      } else if (status.reachable && !status.configured) {
+        setAiStatus('unconfigured');
+        setStatusDetail(null);
+      } else {
+        setAiStatus('offline');
+        setStatusDetail(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Only probe when drawer opens and isn't already confirmed live
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,7 +102,19 @@ export function AskRepDrawer({
     setIsSending(true);
 
     const reply = await sendAskRepChat(prompt, messages, trainingContext);
-    setUsingLiveAi(reply.isLiveAi);
+    if (reply.isLiveAi) {
+      setAiStatus('live');
+      setStatusDetail(null);
+    } else if (reply.errorReason === 'GEMINI_API_KEY not configured') {
+      setAiStatus('unconfigured');
+      setStatusDetail(null);
+    } else if (reply.errorReason === 'Server endpoint unavailable') {
+      setAiStatus('offline');
+      setStatusDetail(null);
+    } else {
+      setAiStatus('error');
+      setStatusDetail(reply.errorReason ?? 'Gemini request failed');
+    }
 
     const assistantMsg: AskRepChatMessage = {
       id: `a-${Date.now()}`,
@@ -117,12 +161,18 @@ export function AskRepDrawer({
             </h2>
             <span
               className={`px-2 py-0.5 rounded-md font-mono text-[9.5px] font-semibold tracking-wider uppercase ${
-                usingLiveAi
+                aiStatus === 'live'
                   ? 'bg-[#B8F300]/12 text-[#B8F300]'
-                  : 'bg-[#1C1C1F] text-[#8E8E93]'
+                  : aiStatus === 'error'
+                    ? 'bg-[#FF5A1F]/15 text-[#FF5A1F]'
+                    : 'bg-[#1C1C1F] text-[#8E8E93]'
               }`}
             >
-              {usingLiveAi ? 'Live AI' : 'Local Mode'}
+              {aiStatus === 'live'
+                ? 'Live AI'
+                : aiStatus === 'checking'
+                  ? 'Checking...'
+                  : 'Local Mode'}
             </span>
           </div>
 
@@ -233,9 +283,19 @@ export function AskRepDrawer({
             </button>
           </form>
 
-          {!usingLiveAi && (
+          {aiStatus === 'unconfigured' && (
             <p className="text-center font-mono text-[9.5px] text-[#8E8E93]/80">
               Connect GEMINI_API_KEY in Vercel for live AI
+            </p>
+          )}
+          {aiStatus === 'offline' && (
+            <p className="text-center font-mono text-[9.5px] text-[#8E8E93]/80">
+              Local preview — deploy on Vercel for live AI
+            </p>
+          )}
+          {aiStatus === 'error' && statusDetail && (
+            <p className="text-center font-mono text-[9.5px] text-[#FF5A1F]/90 truncate">
+              {statusDetail}
             </p>
           )}
         </div>
