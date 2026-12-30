@@ -16,7 +16,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
   return (
     <nav
       aria-label="Primary"
-      className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-[#0A0A0B]/95 backdrop-blur-md border-t border-[#262629] pb-[env(safe-area-inset-bottom)]"
+      className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-[#0A0A0B]/95 backdrop-blur-md border-t border-[#262629] pb-[max(env(safe-area-inset-bottom),10px)]"
     >
       <div className="grid grid-cols-3 h-[60px]">
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {

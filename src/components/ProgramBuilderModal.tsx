@@ -378,7 +378,7 @@ export function ProgramBuilderModal({
     >
       <div className="relative w-full max-w-[430px] h-dvh bg-[#0A0A0B] sm:border-x sm:border-[#262629] flex flex-col overflow-hidden animate-sheet-up">
         {/* Sticky Top Bar */}
-        <header className="h-[52px] px-3 border-b border-[#262629] flex items-center justify-between gap-2 shrink-0">
+        <header className="pt-[max(env(safe-area-inset-top),12px)] pb-3 px-3 border-b border-[#262629] flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

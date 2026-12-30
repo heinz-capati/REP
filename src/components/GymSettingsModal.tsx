@@ -7,10 +7,12 @@ interface GymSettingsModalProps {
   isOpen: boolean;
   unit: WeightUnit;
   gymProfile: GymProfile;
+  dailyStepGoal: number;
   syncState: CloudSyncState;
   onClose: () => void;
   onUnitChange: (unit: WeightUnit) => void;
   onSaveProfile: (profile: GymProfile) => void;
+  onChangeDailyStepGoal: (goal: number) => void;
   onSyncNow: () => Promise<void>;
   onSignIn: (email: string, password: string) => Promise<{ error: string | null }>;
   onSignOut: () => Promise<void>;
@@ -27,15 +29,18 @@ export function GymSettingsModal({
   isOpen,
   unit,
   gymProfile,
+  dailyStepGoal,
   syncState,
   onClose,
   onUnitChange,
   onSaveProfile,
+  onChangeDailyStepGoal,
   onSyncNow,
   onSignIn,
   onSignOut,
 }: GymSettingsModalProps) {
   const [barDraft, setBarDraft] = useState('');
+  const [stepGoalDraft, setStepGoalDraft] = useState('');
   const [showSignIn, setShowSignIn] = useState(false);
   const [emailDraft, setEmailDraft] = useState('');
   const [passwordDraft, setPasswordDraft] = useState('');
@@ -45,7 +50,8 @@ export function GymSettingsModal({
   useEffect(() => {
     if (!isOpen) return;
     setBarDraft(String(unit === 'kg' ? gymProfile.barWeightKg : gymProfile.barWeightLb));
-  }, [isOpen, unit, gymProfile.barWeightKg, gymProfile.barWeightLb]);
+    setStepGoalDraft(String(dailyStepGoal));
+  }, [isOpen, unit, gymProfile.barWeightKg, gymProfile.barWeightLb, dailyStepGoal]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -382,6 +388,50 @@ export function GymSettingsModal({
                     >
                       {active && <Check className="w-3 h-3" strokeWidth={3} />}
                     </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Daily Step Goal */}
+          <div>
+            <span className="block font-mono text-[10px] tracking-widest uppercase text-[#8E8E93] mb-2">
+              Daily Step Goal
+            </span>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={stepGoalDraft}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^\d]/g, '');
+                  setStepGoalDraft(cleaned);
+                  const parsed = Number.parseInt(cleaned, 10);
+                  if (Number.isFinite(parsed) && parsed >= 500 && parsed <= 100000) {
+                    onChangeDailyStepGoal(parsed);
+                  }
+                }}
+                aria-label="Daily step goal"
+                className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-[#0A0A0B] border border-[#262629] focus:border-[#B8F300]/70 tabular-mono text-[16px] font-semibold text-[#F5F5F7] focus:outline-none"
+              />
+              {[8000, 10000, 12000].map((preset) => {
+                const active = dailyStepGoal === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setStepGoalDraft(String(preset));
+                      onChangeDailyStepGoal(preset);
+                    }}
+                    className={`h-10 px-2.5 rounded-xl border tabular-mono text-[12px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                      active
+                        ? 'bg-[#B8F300]/12 border-[#B8F300]/60 text-[#B8F300]'
+                        : 'bg-[#0A0A0B] border-[#262629] text-[#8E8E93] hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    {preset / 1000}k
                   </button>
                 );
               })}

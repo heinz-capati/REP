@@ -12,8 +12,12 @@ create table if not exists public.rep_profiles (
   progression_mode text not null default 'standard_dp' check (progression_mode in ('standard_dp', 'dynamic_dp')),
   disabled_plates jsonb not null default '[]'::jsonb,
   exercise_unit_overrides jsonb not null default '{}'::jsonb,
+  daily_step_goal integer not null default 10000,
   updated_at timestamptz not null default now()
 );
+
+alter table public.rep_profiles
+  add column if not exists daily_step_goal integer not null default 10000;
 
 -- 2. Training Programs (Weekly Hybrid Blueprint w/ Multi-Session Days & Supersets)
 create table if not exists public.rep_programs (
@@ -107,6 +111,18 @@ create table if not exists public.rep_creatine_logs (
 
 create index if not exists idx_rep_creatine_logs_user_date on public.rep_creatine_logs(user_id, log_date desc);
 
+-- 8. Daily Metrics (Steps)
+create table if not exists public.rep_daily_metrics (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  log_date date not null,
+  steps integer not null default 0 check (steps >= 0),
+  updated_at timestamptz not null default now(),
+  unique (user_id, log_date)
+);
+
+create index if not exists idx_rep_daily_metrics_user_date on public.rep_daily_metrics(user_id, log_date desc);
+
 -- Row-Level Security (RLS)
 alter table public.rep_profiles enable row level security;
 alter table public.rep_programs enable row level security;
@@ -115,6 +131,7 @@ alter table public.rep_workout_logs enable row level security;
 alter table public.rep_bodyweight_logs enable row level security;
 alter table public.rep_ai_insights enable row level security;
 alter table public.rep_creatine_logs enable row level security;
+alter table public.rep_daily_metrics enable row level security;
 
 -- Helper policies (drop-if-exists makes this script safe to re-run)
 do $$
@@ -128,7 +145,8 @@ begin
     'rep_workout_logs',
     'rep_bodyweight_logs',
     'rep_ai_insights',
-    'rep_creatine_logs'
+    'rep_creatine_logs',
+    'rep_daily_metrics'
   ]
   loop
     execute format('drop policy if exists "%s_select_own" on public.%I', tbl, tbl);

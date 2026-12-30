@@ -22,6 +22,7 @@ import type {
   LoggedExercise,
   PRHit,
   RunTag,
+  StepsByDate,
   TrainingProgram,
   WeightUnit,
 } from '../types/rep';
@@ -55,6 +56,7 @@ export interface RepSyncSnapshot {
   unit: WeightUnit;
   gymProfile: GymProfile;
   exerciseUnitOverrides: ExerciseUnitOverrides;
+  dailyStepGoal: number;
   programs: TrainingProgram[];
   activeBlock: ActiveProgramBlock | null;
   blockHistory: BlockHistoryEntry[];
@@ -62,12 +64,14 @@ export interface RepSyncSnapshot {
   activities: LoggedActivity[];
   weightsKgByDate: BodyWeightByDate;
   creatineByDate: CreatineByDate;
+  stepsByDate: StepsByDate;
 }
 
 export interface PulledRemoteState {
   unit?: WeightUnit;
   gymProfile?: GymProfile;
   exerciseUnitOverrides?: ExerciseUnitOverrides;
+  dailyStepGoal?: number;
   programs?: TrainingProgram[];
   activeBlock?: ActiveProgramBlock | null;
   hasRemotePrograms: boolean;
@@ -76,6 +80,7 @@ export interface PulledRemoteState {
   activities?: LoggedActivity[];
   weightsKgByDate?: BodyWeightByDate;
   creatineByDate?: CreatineByDate;
+  stepsByDate?: StepsByDate;
 }
 
 // --- Serializers ---
@@ -332,7 +337,8 @@ export async function syncProfile(
   userId: string,
   unit: WeightUnit,
   profile: GymProfile,
-  exerciseUnitOverrides: ExerciseUnitOverrides
+  exerciseUnitOverrides: ExerciseUnitOverrides,
+  dailyStepGoal: number
 ): Promise<boolean> {
   if (!supabase) return false;
   try {
@@ -347,9 +353,32 @@ export async function syncProfile(
         progression_mode: profile.progressionMode,
         disabled_plates: readDisabledPlates(),
         exercise_unit_overrides: exerciseUnitOverrides,
+        daily_step_goal: Math.max(500, Math.round(dailyStepGoal)),
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'user_id' }
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncDailySteps(
+  userId: string,
+  date: DateKey,
+  steps: number
+): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from('rep_daily_metrics').upsert(
+      {
+        user_id: userId,
+        log_date: date,
+        steps: Math.max(0, Math.round(steps)),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,log_date' }
     );
     return !error;
   } catch {
@@ -584,7 +613,8 @@ export async function pushSnapshotToSupabase(
       userId,
       snapshot.unit,
       snapshot.gymProfile,
-      snapshot.exerciseUnitOverrides
+      snapshot.exerciseUnitOverrides,
+      snapshot.dailyStepGoal
     );
     if (!profOk) {
       return { ok: false, error: 'Failed to sync rep_profiles (check schema/RLS)' };
@@ -664,6 +694,20 @@ export async function pushSnapshotToSupabase(
 
     await pushCreatineMap(userId, snapshot.creatineByDate);
 
+    const stepEntries = Object.entries(snapshot.stepsByDate);
+    if (stepEntries.length > 0) {
+      const nowIso = new Date().toISOString();
+      const stepRows = stepEntries.map(([date, steps]) => ({
+        user_id: userId,
+        log_date: date,
+        steps: Math.max(0, Math.round(steps)),
+        updated_at: nowIso,
+      }));
+      await supabase
+        .from('rep_daily_metrics')
+        .upsert(stepRows, { onConflict: 'user_id,log_date' });
+    }
+
     return { ok: true, error: null };
   } catch (err) {
     return {
@@ -679,7 +723,7 @@ export async function pullAllFromSupabase(
   if (!supabase) return { data: null, error: 'Supabase not configured' };
 
   try {
-    const [profRes, progRes, histRes, logsRes, wtRes, creatineMap] = await Promise.all([
+    const [profRes, progRes, histRes, logsRes, wtRes, creatineMap, stepsRes] = await Promise.all([
       supabase.from('rep_profiles').select('*').eq('user_id', userId).maybeSingle(),
       supabase.from('rep_programs').select('*').eq('user_id', userId),
       supabase
@@ -694,6 +738,7 @@ export async function pullAllFromSupabase(
         .order('log_date', { ascending: false }),
       supabase.from('rep_bodyweight_logs').select('log_date, weight_kg').eq('user_id', userId),
       fetchCreatineMap(userId),
+      supabase.from('rep_daily_metrics').select('log_date, steps').eq('user_id', userId),
     ]);
 
     const firstError =
@@ -724,6 +769,9 @@ export async function pullAllFromSupabase(
       }
       if (p.exercise_unit_overrides && typeof p.exercise_unit_overrides === 'object') {
         result.exerciseUnitOverrides = p.exercise_unit_overrides as ExerciseUnitOverrides;
+      }
+      if (typeof p.daily_step_goal === 'number' && p.daily_step_goal > 0) {
+        result.dailyStepGoal = Math.round(p.daily_step_goal);
       }
     }
 
@@ -800,6 +848,16 @@ export async function pullAllFromSupabase(
 
     if (creatineMap) {
       result.creatineByDate = creatineMap;
+    }
+
+    if (!stepsRes.error && Array.isArray(stepsRes.data) && stepsRes.data.length > 0) {
+      const steps: StepsByDate = {};
+      for (const raw of stepsRes.data as Record<string, unknown>[]) {
+        if (typeof raw.log_date === 'string' && Number(raw.steps) >= 0) {
+          steps[raw.log_date] = Math.round(Number(raw.steps));
+        }
+      }
+      result.stepsByDate = steps;
     }
 
     return { data: result, error: null };

@@ -98,7 +98,7 @@ export function AskRepDrawer({
       aria-labelledby="ask-rep-title"
     >
       <div
-        className="w-full max-w-[430px] max-h-[82dvh] flex flex-col bg-[#141416] border-t sm:border-x border-[#262629] rounded-t-2xl overflow-hidden animate-sheet-up"
+        className="w-full max-w-[430px] max-h-[calc(100dvh-max(env(safe-area-inset-top),16px))] flex flex-col bg-[#141416] border-t sm:border-x border-[#262629] rounded-t-2xl overflow-hidden animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drag handle */}

@@ -111,6 +111,7 @@ export function StatsScreen({ store, hasMinimizedSession }: StatsScreenProps) {
   const selectedDayActs = store.getActivitiesForDate(selectedDayKey);
   const selectedDayWeightKg = store.weightsKgByDate[selectedDayKey];
   const selectedDayCreatine = Boolean(store.creatineByDate[selectedDayKey]);
+  const selectedDaySteps = store.stepsByDate[selectedDayKey] ?? 0;
 
   // --- Muscle Engagement Calculation ---
   const muscleRange = useMemo(() => {
@@ -435,7 +436,16 @@ export function StatsScreen({ store, hasMinimizedSession }: StatsScreenProps) {
                     <span className="text-[#FF5A1F] ml-1.5">Today</span>
                   )}
                 </span>
-                <div className="flex items-center gap-2 font-mono text-[10px] text-[#8E8E93]">
+                <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-[10px] text-[#8E8E93]">
+                  {selectedDaySteps > 0 && (
+                    <span
+                      className={`tabular-mono ${
+                        selectedDaySteps >= store.dailyStepGoal ? 'text-[#B8F300]' : ''
+                      }`}
+                    >
+                      {selectedDaySteps.toLocaleString('en-US')} steps
+                    </span>
+                  )}
                   {selectedDayWeightKg !== undefined && (
                     <span className="tabular-mono">
                       {formatCompactNumber(

@@ -337,7 +337,7 @@ export function PlateCalculatorModal({
                 onChange={(e) => handleTargetInputChange(e.target.value)}
                 placeholder={String(displayUnit === 'kg' ? 20 : 45)}
                 aria-label={`Target weight in ${displayUnit}`}
-                className="flex-1 min-w-0 bg-transparent text-center tabular-mono text-[24px] font-bold text-[#F5F5F7] placeholder:text-[#8E8E93]/40 focus:outline-none"
+                className="input-hero flex-1 min-w-0 bg-transparent text-center tabular-mono text-[24px] font-bold text-[#F5F5F7] placeholder:text-[#8E8E93]/40 focus:outline-none"
               />
               {mode === 'mix' ? (
                 <button

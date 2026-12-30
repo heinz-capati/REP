@@ -16,6 +16,7 @@ import {
   syncBlockHistory,
   syncBodyweight,
   syncCompletedLift,
+  syncDailySteps,
   syncProfile,
   syncProgram,
 } from '../lib/repSync';
@@ -41,6 +42,7 @@ import type {
   LoggedExercise,
   NewActivityInput,
   RepStore,
+  StepsByDate,
   TrainingProgram,
   WeightUnit,
 } from '../types/rep';
@@ -62,6 +64,8 @@ const STORAGE_KEYS = {
   activeSession: 'rep_plus_active_session_v1',
   creatine: 'rep_plus_creatine',
   weightsKg: 'rep_plus_weights_kg',
+  steps: 'rep_plus_steps_by_date_v1',
+  dailyStepGoal: 'rep_plus_daily_step_goal_v1',
   activities: 'rep_plus_activities',
   completedLifts: 'rep_plus_completed_lifts',
   programs: 'rep_plus_programs_v1',
@@ -130,6 +134,8 @@ interface HydratedState {
   activeSession: ActiveTrainSession | null;
   weightsKgByDate: BodyWeightByDate;
   creatineByDate: CreatineByDate;
+  stepsByDate: StepsByDate;
+  dailyStepGoal: number;
   activities: LoggedActivity[];
   completedLifts: CompletedLiftLog[];
   programs: TrainingProgram[];
@@ -214,6 +220,8 @@ function hydrateStore(): HydratedState {
       activeSession: null,
       weightsKgByDate: {},
       creatineByDate: {},
+      stepsByDate: {},
+      dailyStepGoal: 10000,
       activities: [],
       completedLifts: [],
       programs: [],
@@ -247,6 +255,11 @@ function hydrateStore(): HydratedState {
     activeSession: readJson<ActiveTrainSession | null>(STORAGE_KEYS.activeSession, null),
     weightsKgByDate: readJson<BodyWeightByDate>(STORAGE_KEYS.weightsKg, {}),
     creatineByDate: readJson<CreatineByDate>(STORAGE_KEYS.creatine, {}),
+    stepsByDate: readJson<StepsByDate>(STORAGE_KEYS.steps, {}),
+    dailyStepGoal: (() => {
+      const saved = readJson<number>(STORAGE_KEYS.dailyStepGoal, 10000);
+      return Number.isFinite(saved) && saved > 0 ? Math.round(saved) : 10000;
+    })(),
     activities: readJson<LoggedActivity[]>(STORAGE_KEYS.activities, []),
     completedLifts: readJson<CompletedLiftLog[]>(STORAGE_KEYS.completedLifts, []),
     ...programState,
@@ -267,6 +280,8 @@ export function useRepStore(): RepStore {
     initial.weightsKgByDate
   );
   const [creatineByDate, setCreatineByDate] = useState<CreatineByDate>(initial.creatineByDate);
+  const [stepsByDate, setStepsByDate] = useState<StepsByDate>(initial.stepsByDate);
+  const [dailyStepGoal, setDailyStepGoalState] = useState<number>(initial.dailyStepGoal);
   const [activities, setActivities] = useState<LoggedActivity[]>(initial.activities);
   const [completedLifts, setCompletedLifts] = useState<CompletedLiftLog[]>(
     initial.completedLifts
@@ -358,6 +373,14 @@ export function useRepStore(): RepStore {
   }, [creatineByDate]);
 
   useEffect(() => {
+    writeJson(STORAGE_KEYS.steps, stepsByDate);
+  }, [stepsByDate]);
+
+  useEffect(() => {
+    writeJson(STORAGE_KEYS.dailyStepGoal, dailyStepGoal);
+  }, [dailyStepGoal]);
+
+  useEffect(() => {
     writeJson(STORAGE_KEYS.activities, activities);
   }, [activities]);
 
@@ -390,20 +413,20 @@ export function useRepStore(): RepStore {
     (nextUnit: WeightUnit) => {
       setUnitState(nextUnit);
       if (userIdRef.current) {
-        void syncProfile(userIdRef.current, nextUnit, gymProfile, exerciseUnitOverrides);
+        void syncProfile(userIdRef.current, nextUnit, gymProfile, exerciseUnitOverrides, dailyStepGoal);
       }
     },
-    [gymProfile, exerciseUnitOverrides]
+    [gymProfile, exerciseUnitOverrides, dailyStepGoal]
   );
 
   const setGymProfile = useCallback(
     (profile: GymProfile) => {
       setGymProfileState(profile);
       if (userIdRef.current) {
-        void syncProfile(userIdRef.current, unit, profile, exerciseUnitOverrides);
+        void syncProfile(userIdRef.current, unit, profile, exerciseUnitOverrides, dailyStepGoal);
       }
     },
-    [unit, exerciseUnitOverrides]
+    [unit, exerciseUnitOverrides, dailyStepGoal]
   );
 
   const setExerciseUnitOverride = useCallback(
@@ -411,12 +434,24 @@ export function useRepStore(): RepStore {
       setExerciseUnitOverrides((prev) => {
         const next = { ...prev, [exerciseId]: nextUnit };
         if (userIdRef.current) {
-          void syncProfile(userIdRef.current, unit, gymProfile, next);
+          void syncProfile(userIdRef.current, unit, gymProfile, next, dailyStepGoal);
         }
         return next;
       });
     },
-    [unit, gymProfile]
+    [unit, gymProfile, dailyStepGoal]
+  );
+
+  const setDailyStepGoal = useCallback(
+    (goal: number) => {
+      if (!Number.isFinite(goal) || goal < 500) return;
+      const clean = Math.round(goal);
+      setDailyStepGoalState(clean);
+      if (userIdRef.current) {
+        void syncProfile(userIdRef.current, unit, gymProfile, exerciseUnitOverrides, clean);
+      }
+    },
+    [unit, gymProfile, exerciseUnitOverrides]
   );
 
   const setActiveSession = useCallback((session: ActiveTrainSession | null) => {
@@ -461,6 +496,24 @@ export function useRepStore(): RepStore {
         ...prev,
         [date]: nextValue,
       };
+    });
+  }, []);
+
+  const setStepsForDate = useCallback((date: DateKey, steps: number) => {
+    const clean = Math.max(0, Math.round(Number.isFinite(steps) ? steps : 0));
+    setStepsByDate((prev) => ({ ...prev, [date]: clean }));
+    if (userIdRef.current) {
+      void syncDailySteps(userIdRef.current, date, clean);
+    }
+  }, []);
+
+  const addStepsForDate = useCallback((date: DateKey, delta: number) => {
+    setStepsByDate((prev) => {
+      const next = Math.max(0, Math.round((prev[date] ?? 0) + delta));
+      if (userIdRef.current) {
+        void syncDailySteps(userIdRef.current, date, next);
+      }
+      return { ...prev, [date]: next };
     });
   }, []);
 
@@ -777,6 +830,7 @@ export function useRepStore(): RepStore {
       unit,
       gymProfile,
       exerciseUnitOverrides,
+      dailyStepGoal,
       programs,
       activeBlock,
       blockHistory,
@@ -784,6 +838,7 @@ export function useRepStore(): RepStore {
       activities,
       weightsKgByDate,
       creatineByDate,
+      stepsByDate,
     });
 
     if (!pushRes.ok) {
@@ -809,6 +864,7 @@ export function useRepStore(): RepStore {
     if (remote.unit) setUnitState(remote.unit);
     if (remote.gymProfile) setGymProfileState(remote.gymProfile);
     if (remote.exerciseUnitOverrides) setExerciseUnitOverrides(remote.exerciseUnitOverrides);
+    if (remote.dailyStepGoal) setDailyStepGoalState(remote.dailyStepGoal);
     if (remote.hasRemotePrograms && remote.programs) {
       setPrograms(remote.programs);
       setActiveBlock(remote.activeBlock ?? null);
@@ -822,12 +878,16 @@ export function useRepStore(): RepStore {
     if (remote.creatineByDate) {
       setCreatineByDate((prev) => ({ ...prev, ...remote.creatineByDate }));
     }
+    if (remote.stepsByDate) {
+      setStepsByDate((prev) => ({ ...prev, ...remote.stepsByDate }));
+    }
 
     markSyncedNow();
   }, [
     unit,
     gymProfile,
     exerciseUnitOverrides,
+    dailyStepGoal,
     programs,
     activeBlock,
     blockHistory,
@@ -835,6 +895,7 @@ export function useRepStore(): RepStore {
     activities,
     weightsKgByDate,
     creatineByDate,
+    stepsByDate,
     markSyncedNow,
   ]);
 
@@ -960,6 +1021,8 @@ export function useRepStore(): RepStore {
     activeSession,
     weightsKgByDate,
     creatineByDate,
+    stepsByDate,
+    dailyStepGoal,
     activities,
     completedLifts,
     programs,
@@ -977,6 +1040,9 @@ export function useRepStore(): RepStore {
     setWeightForDate,
     clearWeightForDate,
     toggleCreatine,
+    setStepsForDate,
+    addStepsForDate,
+    setDailyStepGoal,
     addActivity,
     deleteActivity,
     addCompletedLift,

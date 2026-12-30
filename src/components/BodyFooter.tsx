@@ -1,28 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Circle } from 'lucide-react';
+import { Check, Circle, Footprints } from 'lucide-react';
 import type { WeightUnit } from '../types/rep';
 import { formatWeight } from '../utils/dates';
 
 interface BodyFooterProps {
   weightKg: number | undefined;
   creatineChecked: boolean;
+  steps: number;
+  dailyStepGoal: number;
   unit: WeightUnit;
   onSaveWeight: (valueInCurrentUnit: number) => void;
   onClearWeight: () => void;
   onToggleCreatine: () => void;
+  onSetSteps: (steps: number) => void;
+  onAddSteps: (delta: number) => void;
 }
 
 export function BodyFooter({
   weightKg,
   creatineChecked,
+  steps,
+  dailyStepGoal,
   unit,
   onSaveWeight,
   onClearWeight,
   onToggleCreatine,
+  onSetSteps,
+  onAddSteps,
 }: BodyFooterProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const [stepsDraft, setStepsDraft] = useState('');
+  const [isEditingSteps, setIsEditingSteps] = useState(false);
 
   useEffect(() => {
     setIsEditing(false);
@@ -34,6 +45,12 @@ export function BodyFooter({
       inputRef.current?.select();
     }
   }, [isEditing]);
+
+  useEffect(() => {
+    if (!isEditingSteps) {
+      setStepsDraft(steps > 0 ? String(steps) : '');
+    }
+  }, [steps, isEditingSteps]);
 
   const startEditing = () => {
     setDraft(weightKg !== undefined ? formatWeight(weightKg, unit) : '');
@@ -64,8 +81,38 @@ export function BodyFooter({
     }
   };
 
+  const commitSteps = () => {
+    const trimmed = stepsDraft.trim();
+    if (!trimmed) {
+      onSetSteps(0);
+    } else {
+      const parsed = Number.parseInt(trimmed.replace(/,/g, ''), 10);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        onSetSteps(parsed);
+      }
+    }
+    setIsEditingSteps(false);
+  };
+
+  const handleStepsKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitSteps();
+      e.currentTarget.blur();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setStepsDraft(steps > 0 ? String(steps) : '');
+      setIsEditingSteps(false);
+      e.currentTarget.blur();
+    }
+  };
+
+  const safeGoal = Math.max(500, dailyStepGoal);
+  const progressPct = Math.min(100, Math.round((steps / safeGoal) * 100));
+  const goalHit = steps >= safeGoal;
+
   return (
-    <section aria-label="Body tracking" className="space-y-2 pt-0.5">
+    <section aria-label="Body tracking" className="space-y-2.5 pt-0.5">
       {/* Slim section label */}
       <div className="flex items-center justify-between">
         <span className="font-mono text-[10px] font-medium tracking-widest uppercase text-[#8E8E93]">
@@ -97,7 +144,7 @@ export function BodyFooter({
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={handleKeyDown}
                 aria-label={`Morning weight in ${unit}`}
-                className="w-full min-w-0 bg-[#1C1C1F] border border-[#FF5A1F]/70 rounded-md px-2 py-0.5 tabular-mono text-[15px] font-semibold text-[#F5F5F7] focus:outline-none"
+                className="w-full min-w-0 bg-[#1C1C1F] border border-[#FF5A1F]/70 rounded-md px-2 py-0.5 tabular-mono text-[16px] font-semibold text-[#F5F5F7] focus:outline-none"
               />
               <span className="font-mono text-[11px] text-[#8E8E93] shrink-0">{unit}</span>
               <button
@@ -164,6 +211,84 @@ export function BodyFooter({
             )}
           </span>
         </button>
+      </div>
+
+      {/* Full-width Daily Steps Card */}
+      <div
+        className={`bg-[#141416] border rounded-xl px-3.5 py-3 space-y-2.5 transition-colors ${
+          goalHit ? 'border-[#B8F300]/45' : 'border-[#262629]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Footprints
+              className={`w-3.5 h-3.5 ${goalHit ? 'text-[#B8F300]' : 'text-[#8E8E93]'}`}
+            />
+            <span className="font-mono text-[10px] font-medium tracking-wider uppercase text-[#8E8E93]">
+              Steps
+            </span>
+            {goalHit && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#B8F300]/12 font-mono text-[9px] font-semibold tracking-wider text-[#B8F300]">
+                <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                GOAL
+              </span>
+            )}
+          </div>
+
+          <span className="tabular-mono text-[12px] text-[#8E8E93]">
+            <span className={goalHit ? 'text-[#B8F300] font-semibold' : 'text-[#F5F5F7] font-semibold'}>
+              {steps.toLocaleString('en-US')}
+            </span>{' '}
+            / {safeGoal.toLocaleString('en-US')}
+          </span>
+        </div>
+
+        {/* Slim Volt Lime progress bar */}
+        <div className="h-[5px] w-full rounded-full bg-[#1C1C1F] overflow-hidden">
+          <div
+            className={`h-full rounded-full bg-[#B8F300] transition-all duration-300 ${
+              goalHit ? 'shadow-[0_0_10px_rgba(184,243,0,0.65)]' : ''
+            }`}
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+
+        {/* Editable Apple Health input + quick-tap chips */}
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            inputMode="numeric"
+            value={stepsDraft}
+            onFocus={() => {
+              setIsEditingSteps(true);
+              setStepsDraft(steps > 0 ? String(steps) : '');
+            }}
+            onChange={(e) => {
+              const cleaned = e.target.value.replace(/[^\d]/g, '');
+              setStepsDraft(cleaned);
+            }}
+            onBlur={commitSteps}
+            onKeyDown={handleStepsKeyDown}
+            placeholder="Exact steps"
+            aria-label="Log daily steps"
+            className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[#0A0A0B] border border-[#262629] focus:border-[#B8F300]/70 tabular-mono text-[16px] text-[#F5F5F7] placeholder:text-[#8E8E93]/45 focus:outline-none"
+          />
+
+          <button
+            type="button"
+            onClick={() => onAddSteps(500)}
+            className="h-9 px-3 rounded-lg bg-[#1C1C1F] hover:bg-[#262629] border border-[#262629] tabular-mono text-[12px] font-semibold text-[#F5F5F7] shrink-0 transition-colors cursor-pointer"
+          >
+            +500
+          </button>
+          <button
+            type="button"
+            onClick={() => onAddSteps(1000)}
+            className="h-9 px-3 rounded-lg bg-[#1C1C1F] hover:bg-[#262629] border border-[#262629] tabular-mono text-[12px] font-semibold text-[#B8F300] shrink-0 transition-colors cursor-pointer"
+          >
+            +1k
+          </button>
+        </div>
       </div>
     </section>
   );

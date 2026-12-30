@@ -61,6 +61,10 @@ export interface TrainingContextPayload {
     outOf: 7;
     todayTaken: boolean;
   };
+  stepsToday: {
+    count: number;
+    goal: number;
+  };
 }
 
 export function buildTrainingContext(
@@ -259,6 +263,10 @@ export function buildTrainingContext(
       daysTaken: creatineDays,
       outOf: 7,
       todayTaken: Boolean(store.creatineByDate[selectedDate]),
+    },
+    stepsToday: {
+      count: store.stepsByDate[selectedDate] ?? 0,
+      goal: store.dailyStepGoal,
     },
   };
 }

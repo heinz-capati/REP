@@ -191,6 +191,8 @@ export type ExerciseUnitOverrides = Record<string, WeightUnit>;
 
 export type BodyWeightByDate = Record<DateKey, number>; // Stored canonically in kg
 
+export type StepsByDate = Record<DateKey, number>;
+
 /**
  * Clean YYYY-MM-DD: boolean map designed for direct sync with STK's Supabase table in Phase 5.
  */
@@ -328,6 +330,8 @@ export interface RepStore {
   activeSession: ActiveTrainSession | null;
   weightsKgByDate: BodyWeightByDate;
   creatineByDate: CreatineByDate;
+  stepsByDate: StepsByDate;
+  dailyStepGoal: number;
   activities: LoggedActivity[];
   completedLifts: CompletedLiftLog[];
   programs: TrainingProgram[];
@@ -345,6 +349,9 @@ export interface RepStore {
   setWeightForDate: (date: DateKey, valueInCurrentUnit: number) => void;
   clearWeightForDate: (date: DateKey) => void;
   toggleCreatine: (date: DateKey) => void;
+  setStepsForDate: (date: DateKey, steps: number) => void;
+  addStepsForDate: (date: DateKey, delta: number) => void;
+  setDailyStepGoal: (goal: number) => void;
   addActivity: (input: NewActivityInput) => LoggedActivity;
   deleteActivity: (id: string) => void;
   addCompletedLift: (log: Omit<CompletedLiftLog, 'id' | 'completedAt'>) => CompletedLiftLog;

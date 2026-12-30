@@ -178,14 +178,18 @@ export function TodayScreen({
         />
       </section>
 
-      {/* 4. Slim Body footer row */}
+      {/* 4. Slim Body footer row + Daily Steps card */}
       <BodyFooter
         weightKg={store.weightsKgByDate[selectedDate]}
         creatineChecked={Boolean(store.creatineByDate[selectedDate])}
+        steps={store.stepsByDate[selectedDate] ?? 0}
+        dailyStepGoal={store.dailyStepGoal}
         unit={store.unit}
         onSaveWeight={(val) => store.setWeightForDate(selectedDate, val)}
         onClearWeight={() => store.clearWeightForDate(selectedDate)}
         onToggleCreatine={() => store.toggleCreatine(selectedDate)}
+        onSetSteps={(val) => store.setStepsForDate(selectedDate, val)}
+        onAddSteps={(delta) => store.addStepsForDate(selectedDate, delta)}
       />
     </div>
   );

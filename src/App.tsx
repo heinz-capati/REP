@@ -435,10 +435,12 @@ export default function App() {
           isOpen={isSettingsOpen}
           unit={store.unit}
           gymProfile={store.gymProfile}
+          dailyStepGoal={store.dailyStepGoal}
           syncState={store.syncState}
           onClose={() => setIsSettingsOpen(false)}
           onUnitChange={store.setUnit}
           onSaveProfile={store.setGymProfile}
+          onChangeDailyStepGoal={store.setDailyStepGoal}
           onSyncNow={store.syncNow}
           onSignIn={store.signIn}
           onSignOut={store.signOut}

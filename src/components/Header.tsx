@@ -61,7 +61,7 @@ export function Header({ unit, onUnitChange, onOpenSettings }: HeaderProps) {
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-30 h-[52px] px-4 bg-[#0A0A0B]/95 backdrop-blur-md border-b border-[#262629] flex items-center justify-between gap-2 shrink-0">
+    <header className="sticky top-0 z-30 pt-[max(env(safe-area-inset-top),12px)] pb-3 px-4 bg-[#0A0A0B]/95 backdrop-blur-md border-b border-[#262629] flex items-center justify-between gap-2 shrink-0">
       {/* Left: Clickable geometric stencil REP + wordmark w/ ecosystem dropdown */}
       <div className="relative" ref={menuRef}>
         <button

@@ -1,6 +1,8 @@
 // Vercel Serverless Function: POST /api/ask-rep
 // Keeps GEMINI_API_KEY strictly server-side.
 
+declare const process: { env: Record<string, string | undefined> };
+
 interface MinimalRequest {
   method?: string;
   body?: unknown;
@@ -28,10 +30,7 @@ interface AskRepRequestBody {
 const SYSTEM_PROMPT =
   'You are REP, a concise, data-grounded hybrid strength & conditioning coach. You analyze lifting (Double Progression), boxing, running, and basketball load together. Keep answers sharp, practical, and under 3 short paragraphs unless asked for detail. Reference exact numbers from the user\'s context. Never invent logs.';
 
-function readGeminiKey(): string {
-  const g = globalThis as { process?: { env?: Record<string, string | undefined> } };
-  return g.process?.env?.GEMINI_API_KEY?.trim() ?? '';
-}
+const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 
 export default async function handler(req: MinimalRequest, res: MinimalResponse) {
   res.setHeader('Content-Type', 'application/json');
@@ -41,7 +40,7 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
     return;
   }
 
-  const apiKey = readGeminiKey();
+  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? '';
   if (!apiKey) {
     res.status(503).json({
       error: 'GEMINI_API_KEY not configured',
@@ -113,7 +112,7 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
 
   try {
     const endpoint =
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     const upstream = await fetch(endpoint, {
       method: 'POST',
@@ -129,10 +128,25 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
     });
 
     if (!upstream.ok) {
-      const errText = await upstream.text().catch(() => '');
-      res.status(502).json({
-        error: `Gemini upstream error (${upstream.status})`,
-        detail: errText.slice(0, 200),
+      const rawText = await upstream.text().catch(() => '');
+      let message = rawText.trim().slice(0, 400) || `HTTP ${upstream.status}`;
+      try {
+        const parsed = JSON.parse(rawText) as { error?: { message?: string } };
+        if (parsed.error?.message) {
+          message = parsed.error.message;
+        }
+      } catch {
+        // Keep rawText fallback message
+      }
+      console.error('[ask-rep] Gemini API error', {
+        status: upstream.status,
+        model: MODEL,
+        message,
+      });
+      res.status(upstream.status).json({
+        error: message,
+        status: upstream.status,
+        model: MODEL,
         fallback: true,
       });
       return;
@@ -148,14 +162,24 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
         .trim() ?? '';
 
     if (!replyText) {
-      res.status(502).json({ error: 'Empty response from Gemini', fallback: true });
+      console.error('[ask-rep] Empty response from Gemini', { model: MODEL });
+      res.status(502).json({
+        error: 'Empty response from Gemini',
+        status: 502,
+        model: MODEL,
+        fallback: true,
+      });
       return;
     }
 
-    res.status(200).json({ text: replyText, mode, scope });
+    res.status(200).json({ text: replyText, mode, scope, model: MODEL });
   } catch (err) {
+    const message = err instanceof Error ? err.message : 'Server error';
+    console.error('[ask-rep] Request failed', { model: MODEL, message });
     res.status(500).json({
-      error: err instanceof Error ? err.message : 'Server error',
+      error: message,
+      status: 500,
+      model: MODEL,
       fallback: true,
     });
   }
