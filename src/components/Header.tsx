@@ -61,7 +61,8 @@ export function Header({ unit, onUnitChange, onOpenSettings }: HeaderProps) {
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-30 pt-[max(env(safe-area-inset-top),12px)] pb-3 px-4 bg-[#0A0A0B]/95 backdrop-blur-md border-b border-[#262629] flex items-center justify-between gap-2 shrink-0">
+    <header className="sticky top-0 z-50 bg-[#0A0A0B] border-b border-[#1C1C1F] pt-[env(safe-area-inset-top)] shrink-0">
+      <div className="h-14 px-4 flex items-center justify-between gap-2">
       {/* Left: Clickable geometric stencil REP + wordmark w/ ecosystem dropdown */}
       <div className="relative" ref={menuRef}>
         <button
@@ -70,7 +71,7 @@ export function Header({ unit, onUnitChange, onOpenSettings }: HeaderProps) {
           aria-expanded={menuOpen}
           aria-haspopup="menu"
           aria-label="Switch app (VLT, STK, REP+)"
-          className="inline-flex items-center gap-1 py-1 -my-1 pr-1 rounded-lg hover:opacity-90 transition-opacity cursor-pointer"
+          className="inline-flex items-center gap-1 py-1 -my-1 pr-1 rounded-lg cursor-pointer"
         >
           <RepWordmark />
           <ChevronDown
@@ -84,7 +85,7 @@ export function Header({ unit, onUnitChange, onOpenSettings }: HeaderProps) {
           <div
             role="menu"
             aria-label="Ecosystem switcher"
-            className="absolute left-0 top-[calc(100%+8px)] w-[168px] rounded-xl bg-[#141416] border border-[#262629] shadow-2xl p-1 font-mono text-[11px] tracking-wider z-40 animate-fade-in"
+            className="absolute left-0 top-[calc(100%+8px)] w-[168px] rounded-xl bg-[#141416] border border-[#262629] shadow-2xl p-1 font-mono text-[11px] tracking-wider z-[55] animate-fade-in"
           >
             <a
               role="menuitem"
@@ -171,6 +172,7 @@ export function Header({ unit, onUnitChange, onOpenSettings }: HeaderProps) {
         >
           <Settings className="w-3.5 h-3.5" strokeWidth={2} />
         </button>
+      </div>
       </div>
     </header>
   );
